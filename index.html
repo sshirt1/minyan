@@ -22,6 +22,7 @@ h1,h2,p,ul{margin:0}
 .date{color:var(--soft)}
 h1{font:700 2.6rem/1.08 "Frank Ruhl Libre",Georgia,serif;margin-top:.3rem;text-wrap:balance}
 .sub{font-size:1.25rem;margin-top:.4rem}
+.next{margin-top:.9rem;padding-top:.9rem;border-top:1px solid var(--thread);font-weight:600}
 /* Ten tallit stripes, one per person */
 .stripes{display:flex;gap:.45rem;height:6rem;margin:1.25rem 0 1.5rem}
 .stripes i{flex:1;background:var(--thread);position:relative;overflow:hidden}
@@ -64,6 +65,7 @@ button:disabled{opacity:.55;cursor:default}
   <div aria-live="polite">
     <h1 id="head">Loading…</h1>
     <p class="sub" id="sub"></p>
+    <p class="next" id="next" hidden></p>
   </div>
   <div class="stripes" id="stripes" aria-hidden="true"></div>
 
@@ -142,15 +144,19 @@ button:disabled{opacity:.55;cursor:default}
   function render() {
     const s = state; if (!s) return;
     const me = s.people.find(p => p.mine);
-    const left = NEED - s.total, off = s.closed && !s.was_on;
-    const [y, m, d] = s.day.split('-').map(Number);
-    $('date').textContent = new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + ', 12:35 p.m.';
+    const left = NEED - s.total, idle = !s.runs, off = idle || (s.closed && !s.was_on);
+    const asDate = (str, shift = 0) => { const [y, m, d] = str.split('-').map(Number); return new Date(y, m - 1, d + shift); };
+    const long = d => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    $('date').textContent = long(asDate(s.day)) + (idle ? '' : ', 12:35 p.m.');
     $('app').classList.toggle('off', off);
 
     let head, sub;
-    if (off) {
+    if (idle) {
       head = 'No minyan today';
-      sub = `${s.total} confirmed by 11:45 a.m. Sign-up for tomorrow opens at midnight.`;
+      sub = s.holiday ? `We're off for ${s.holiday}.` : 'We meet Monday through Thursday at 12:35 p.m.';
+    } else if (off) {
+      head = 'No minyan today';
+      sub = `${s.total} confirmed by 11:45 a.m.`;
     } else if (s.closed && left > 0) {
       head = `We're down to ${s.total}`;
       sub = `The minyan was on at 11:45, but someone had to cancel. ${left} more needed.`;
@@ -166,6 +172,14 @@ button:disabled{opacity:.55;cursor:default}
     }
     if ($('head').textContent !== head) $('head').textContent = head;
     if ($('sub').textContent !== sub) $('sub').textContent = sub;
+    const showNext = (idle || s.closed) && s.next_day;
+    $('next').hidden = !showNext;
+    if (showNext) {
+      const eve = asDate(s.next_day, -1), tonight = +eve === +asDate(s.day);
+      const text = `Next minyan: ${long(asDate(s.next_day))}. Sign-up opens at midnight ${tonight ? 'tonight' : eve.toLocaleDateString('en-US', { weekday: 'long' }) + ' night'}.`;
+      if ($('next').textContent !== text) $('next').textContent = text;
+    }
+    $('stripes').hidden = idle;
     [...$('stripes').children].forEach((el, i) => el.classList.toggle('on', i < s.total));
 
     const saved = store.get('minyan-name');
@@ -206,7 +220,7 @@ button:disabled{opacity:.55;cursor:default}
     groupText = text;
     $('preview').textContent = text.replaceAll('*', '');
     $('share').href = 'https://wa.me/?text=' + encodeURIComponent(text);
-    $('group').hidden = false;
+    $('group').hidden = idle;
   }
 
   async function refresh() {
@@ -236,7 +250,7 @@ button:disabled{opacity:.55;cursor:default}
     if (!s) return;
     pending = null;
     if (s.status === 'name_taken') pending = { name, party };
-    else if (s.status === 'closed') say('Sign-up closed at 11:45 a.m.');
+    else if (s.status === 'closed') say(s.runs ? 'Sign-up closed at 11:45 a.m.' : '');
     else { store.set('minyan-name', name); editName = false; }
     render();
   }
