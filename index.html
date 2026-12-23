@@ -51,7 +51,10 @@ button:disabled{opacity:.55;cursor:default}
 .list li{padding:.55rem 0;border-bottom:1px solid var(--thread);display:flex;justify-content:space-between;gap:1rem;overflow-wrap:anywhere}
 .list li.me{font-weight:700}
 .list li span{color:var(--soft);font-weight:400;white-space:nowrap}
-.share{display:block;text-align:center;margin-top:1.75rem;background:#fff;color:var(--ink);border:2px solid var(--thread);text-decoration:none}
+.group{margin-top:2.25rem}
+.group h2{font-size:1.125rem;font-weight:700}
+.group p{white-space:pre-line;overflow-wrap:anywhere;border-left:.3rem solid var(--blue);padding:.2rem 0 .2rem .9rem;margin:.6rem 0 1rem}
+.share{display:block;text-align:center;margin-top:.7rem;background:#fff;color:var(--ink);border:2px solid var(--thread);text-decoration:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -100,7 +103,12 @@ button:disabled{opacity:.55;cursor:default}
     <ul id="people"></ul>
   </section>
 
-  <a class="share" id="share" target="_blank" rel="noopener" hidden>Send update to WhatsApp</a>
+  <section class="group" id="group" hidden>
+    <h2>Message for the WhatsApp group</h2>
+    <p id="preview"></p>
+    <button class="second" id="copy" type="button">Copy message</button>
+    <a class="share" id="share" target="_blank" rel="noopener">Open in WhatsApp</a>
+  </section>
 </main>
 <script>
 (() => {
@@ -116,7 +124,7 @@ button:disabled{opacity:.55;cursor:default}
   let device = store.get('minyan-device');
   if (!device) { device = crypto.randomUUID(); store.set('minyan-device', device); }
 
-  let state = null, busy = false, seq = 0, pending = null, editName = false;
+  let state = null, busy = false, seq = 0, pending = null, editName = false, groupText = '', copyTimer;
   $('stripes').innerHTML = '<i></i>'.repeat(NEED);
 
   async function rpc(fn, body) {
@@ -189,13 +197,16 @@ button:disabled{opacity:.55;cursor:default}
     }));
 
     const url = location.origin + location.pathname;
-    const text = off ? `No minyan today. We had ${s.total} confirmed.`
-      : left <= 0 ? `We have a minyan today at 12:35 p.m.! ${s.total} confirmed.`
-      : s.closed ? `We're down to ${s.total} for today's 12:35 p.m. minyan. ${left} more needed. If you can come, tap here: ${url}`
-      : s.late ? `We do not have 10 yet for today's 12:35 p.m. minyan. ${s.total} confirmed, ${left} more needed by 11:45 a.m. If you can come or know someone who can, tap here: ${url}`
-      : `${s.total} confirmed for today's 12:35 p.m. minyan. ${left} more needed by 11:30 a.m. Tap to confirm: ${url}`;
+    const more = `${left} more ${left === 1 ? 'person' : 'people'}`;
+    // *Asterisks* show as bold in WhatsApp.
+    const text = off ? `*There is no minyan today.*`
+      : left <= 0 ? `*We have a minyan today!*\n${s.total} people confirmed for 12:35 p.m.`
+      : s.closed ? `*We need ${more} for today's 12:35 p.m. minyan.*\nSomeone had to cancel. Sign up here: ${url}`
+      : `*We don't have a minyan yet for 12:35 p.m. today.*\nWe need ${more} to sign up here by ${s.late ? '11:45' : '11:30'} a.m.: ${url}`;
+    groupText = text;
+    $('preview').textContent = text.replaceAll('*', '');
     $('share').href = 'https://wa.me/?text=' + encodeURIComponent(text);
-    $('share').hidden = false;
+    $('group').hidden = false;
   }
 
   async function refresh() {
@@ -244,6 +255,20 @@ button:disabled{opacity:.55;cursor:default}
   const mine = () => state.people.find(p => p.mine);
   $('less').onclick = () => { const m = mine(); if (m) join(m.name, m.party - 1); };
   $('more').onclick = () => { const m = mine(); if (m) join(m.name, m.party + 1); };
+
+  $('copy').onclick = async () => {
+    let ok = true;
+    try { await navigator.clipboard.writeText(groupText); }
+    catch {
+      const t = document.createElement('textarea');
+      t.value = groupText; t.style.cssText = 'position:fixed;top:0;opacity:0';
+      document.body.append(t); t.select();
+      ok = document.execCommand('copy'); t.remove();
+    }
+    $('copy').textContent = ok ? 'Copied. Now paste it in WhatsApp' : "Couldn't copy. Use Open in WhatsApp";
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { $('copy').textContent = 'Copy message'; }, 3000);
+  };
 
   refresh();
   setInterval(() => { if (!document.hidden) refresh(); }, 10000);
