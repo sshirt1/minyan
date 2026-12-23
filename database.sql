@@ -20,7 +20,7 @@ create function minyan.state(p_device uuid, p_now timestamptz) returns jsonb
 language plpgsql stable set search_path = '' as $$
 declare
   t timestamp := p_now at time zone 'America/Chicago';
-  v_closed boolean := t::time >= time '11:30';
+  v_closed boolean := t::time >= time '11:45';
   v_total int;
   v_on boolean;
 begin
@@ -30,7 +30,7 @@ begin
     v_on := coalesce(v_on, v_total >= 10);
   end if;
   return jsonb_build_object(
-    'status','ok','day',t::date,'total',v_total,'closed',v_closed,'was_on',v_on,
+    'status','ok','day',t::date,'total',v_total,'late',t::time >= time '11:30','closed',v_closed,'was_on',v_on,
     'people',(select coalesce(jsonb_agg(jsonb_build_object('name',name,'party',party,'mine',device = p_device) order by created_at),'[]'::jsonb)
               from minyan.responses where day = t::date));
 end $$;
@@ -42,7 +42,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('minyan'));
   delete from minyan.responses where day < t::date;
   delete from minyan.decisions where day < t::date;
-  if t::time >= time '11:30' then
+  if t::time >= time '11:45' then
     insert into minyan.decisions(day, was_on)
       select t::date, coalesce(sum(party),0) >= 10 from minyan.responses where day = t::date
     on conflict do nothing;

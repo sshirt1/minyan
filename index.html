@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#16357a">
 <meta property="og:title" content="Can you make today's minyan?">
-<meta property="og:description" content="Tap to confirm. We need 10 by 11:30 a.m.">
+<meta property="og:description" content="Tap to confirm. 12:35 p.m. We need 10 by 11:30 a.m.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2316357a'/%3E%3Cpath d='M8 6v20M14 6v20M18 6v20M24 6v20' stroke='%23fff' stroke-width='2.5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -136,19 +136,22 @@ button:disabled{opacity:.55;cursor:default}
     const me = s.people.find(p => p.mine);
     const left = NEED - s.total, off = s.closed && !s.was_on;
     const [y, m, d] = s.day.split('-').map(Number);
-    $('date').textContent = new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    $('date').textContent = new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + ', 12:35 p.m.';
     $('app').classList.toggle('off', off);
 
     let head, sub;
     if (off) {
       head = 'No minyan today';
-      sub = `${s.total} confirmed by 11:30 a.m. Sign-up for tomorrow opens at midnight.`;
+      sub = `${s.total} confirmed by 11:45 a.m. Sign-up for tomorrow opens at midnight.`;
     } else if (s.closed && left > 0) {
       head = `We're down to ${s.total}`;
-      sub = `The minyan was on at 11:30, but someone had to cancel. ${left} more needed.`;
+      sub = `The minyan was on at 11:45, but someone had to cancel. ${left} more needed.`;
     } else if (left <= 0) {
       head = 'We have a minyan!';
-      sub = `${s.total} confirmed.`;
+      sub = `${s.total} confirmed for 12:35 p.m.`;
+    } else if (s.late) {
+      head = `We don't have 10 yet`;
+      sub = `${s.total} confirmed, ${left} more needed. Final call at 11:45 a.m.`;
     } else {
       head = `${s.total} confirmed`;
       sub = `${left} more needed by 11:30 a.m.`;
@@ -186,10 +189,12 @@ button:disabled{opacity:.55;cursor:default}
     }));
 
     const url = location.origin + location.pathname;
-    const text = off ? 'No minyan today.'
-      : left <= 0 ? `We have a minyan today! ${s.total} confirmed.`
-      : `${s.total} confirmed for today's minyan. ${left} more needed${s.closed ? '' : ' by 11:30 a.m.'} Tap to confirm: ${url}`;
-    $('share').href = 'https://wa.me/?text=' + encodeURIComponent(text.replace('needed Tap', 'needed. Tap'));
+    const text = off ? `No minyan today. We had ${s.total} confirmed.`
+      : left <= 0 ? `We have a minyan today at 12:35 p.m.! ${s.total} confirmed.`
+      : s.closed ? `We're down to ${s.total} for today's 12:35 p.m. minyan. ${left} more needed. If you can come, tap here: ${url}`
+      : s.late ? `We do not have 10 yet for today's 12:35 p.m. minyan. ${s.total} confirmed, ${left} more needed by 11:45 a.m. If you can come or know someone who can, tap here: ${url}`
+      : `${s.total} confirmed for today's 12:35 p.m. minyan. ${left} more needed by 11:30 a.m. Tap to confirm: ${url}`;
+    $('share').href = 'https://wa.me/?text=' + encodeURIComponent(text);
     $('share').hidden = false;
   }
 
@@ -220,7 +225,7 @@ button:disabled{opacity:.55;cursor:default}
     if (!s) return;
     pending = null;
     if (s.status === 'name_taken') pending = { name, party };
-    else if (s.status === 'closed') say('Sign-up closed at 11:30 a.m.');
+    else if (s.status === 'closed') say('Sign-up closed at 11:45 a.m.');
     else { store.set('minyan-name', name); editName = false; }
     render();
   }
