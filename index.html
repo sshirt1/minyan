@@ -9,6 +9,9 @@
 <meta property="og:title" content="Can you make today's minyan?">
 <meta property="og:description" content="Tap to confirm. 12:35 p.m. We need 10 by 11:30 a.m.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2316357a'/%3E%3Cpath d='M8 6v20M14 6v20M18 6v20M24 6v20' stroke='%23fff' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Minyan">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@500;700&display=swap" rel="stylesheet">
@@ -56,6 +59,14 @@ button:disabled{opacity:.55;cursor:default}
 .group h2{font-size:1.125rem;font-weight:700}
 .group p{white-space:pre-line;overflow-wrap:anywhere;border-left:.3rem solid var(--blue);padding:.2rem 0 .2rem .9rem;margin:.6rem 0 1rem}
 .share{display:block;text-align:center;margin-top:.7rem;background:#fff;color:var(--ink);border:2px solid var(--thread);text-decoration:none}
+.remind{margin-top:2.25rem;border-top:1px solid var(--thread);padding-top:1.25rem}
+.remind h2{font-size:1.125rem;font-weight:700}
+.remind p,.remind ol{margin:.3rem 0 .9rem}
+.remind ol{padding-left:1.4rem}
+.remind li{margin:.3rem 0}
+.steps{background:var(--wash);border-radius:.4rem;padding:.7rem 1rem .1rem;margin-top:.7rem}
+select{width:100%;font:inherit;font-size:1.25rem;padding:.7rem .9rem;border:2px solid var(--soft);border-radius:.4rem;background:#fff;color:inherit}
+.manage{display:inline-block;margin-top:2.25rem;color:var(--soft)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -111,6 +122,26 @@ button:disabled{opacity:.55;cursor:default}
     <button class="second" id="copy" type="button">Copy message</button>
     <a class="share" id="share" target="_blank" rel="noopener">Open in WhatsApp</a>
   </section>
+
+  <section class="remind">
+    <h2>Daily reminder</h2>
+    <p id="remText"></p>
+    <label for="remAt">Remind me at</label>
+    <select id="remAt"></select>
+    <button class="second" id="remOn" type="button">Send me a phone notification</button>
+    <div class="steps" id="remSteps" hidden>
+      <p><b>On iPhone, add this page to your Home Screen first:</b></p>
+      <ol>
+        <li>Open this page in Safari. If you're in WhatsApp, tap the Safari button first.</li>
+        <li>Tap Share, then Add to Home Screen.</li>
+        <li>Open Minyan from your Home Screen and turn on the notification there.</li>
+      </ol>
+    </div>
+    <a class="share" id="remCal">Add a reminder to my calendar</a>
+    <button class="link" id="remOff" type="button" hidden>Turn off reminder</button>
+    <p class="msg" id="remMsg" role="alert" hidden></p>
+  </section>
+  <a class="manage" href="admin.html">Manage days</a>
 </main>
 <script>
 (() => {
@@ -129,15 +160,16 @@ button:disabled{opacity:.55;cursor:default}
   let state = null, busy = false, seq = 0, pending = null, editName = false, groupText = '', copyTimer;
   $('stripes').innerHTML = '<i></i>'.repeat(NEED);
 
-  async function rpc(fn, body) {
+  async function rpc(fn, body, bare = false) {
     const r = await fetch(API + fn, {
       method: 'POST',
       headers: { apikey: KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_device: device, ...body }),
+      body: JSON.stringify(bare ? body : { p_device: device, ...body }),
       signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined
     });
     if (!r.ok) throw new Error(r.status);
-    return r.json();
+    const t = await r.text();
+    return t ? JSON.parse(t) : null;
   }
   function say(t) { $('msg').textContent = t || ''; $('msg').hidden = !t; }
 
@@ -150,10 +182,11 @@ button:disabled{opacity:.55;cursor:default}
     $('date').textContent = long(asDate(s.day)) + (idle ? '' : ', 12:35 p.m.');
     $('app').classList.toggle('off', off);
 
+    const weekend = [0, 5, 6].includes(asDate(s.day).getDay());
     let head, sub;
     if (idle) {
       head = 'No minyan today';
-      sub = s.holiday ? `We're off for ${s.holiday}.` : 'We meet Monday through Thursday at 12:35 p.m.';
+      sub = s.holiday ? `We're off for ${s.holiday}.` : weekend ? 'We meet Monday through Thursday at 12:35 p.m.' : "Today's minyan has been called off.";
     } else if (off) {
       head = 'No minyan today';
       sub = `${s.total} confirmed by 11:45 a.m.`;
@@ -185,7 +218,7 @@ button:disabled{opacity:.55;cursor:default}
     const saved = store.get('minyan-name');
     const showName = !saved || editName;
     $('taken').hidden = !pending;
-    $('mine').hidden = !me || !!pending;
+    $('mine').hidden = !me || !!pending || idle;
     $('ask').hidden = !!me || !!pending || off;
     $('nameBox').hidden = !showName;
     $('notMe').hidden = showName;
@@ -201,7 +234,7 @@ button:disabled{opacity:.55;cursor:default}
     $('more').disabled = busy || !me || me.party >= 9;
     for (const id of ['one', 'two', 'leave', 'claim', 'other']) $(id).disabled = busy;
 
-    $('list').hidden = !s.people.length;
+    $('list').hidden = !s.people.length || idle;
     $('people').replaceChildren(...s.people.map(p => {
       const li = document.createElement('li');
       li.textContent = p.name;
@@ -220,7 +253,7 @@ button:disabled{opacity:.55;cursor:default}
     groupText = text;
     $('preview').textContent = text.replaceAll('*', '');
     $('share').href = 'https://wa.me/?text=' + encodeURIComponent(text);
-    $('group').hidden = idle;
+    $('group').hidden = idle && weekend;
   }
 
   async function refresh() {
@@ -283,6 +316,69 @@ button:disabled{opacity:.55;cursor:default}
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => { $('copy').textContent = 'Copy message'; }, 3000);
   };
+
+  // Daily reminder
+  const PUSH_KEY = 'BJYv3NB3Iq-6veKyVSeHQHCpJtS6B_xJRxzfzRQorxgJarMfu5k2STXoarRS7KAZIOFNYT5-KyeZBkSCe655P7E';
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const nice = t => { const [h, m] = t.split(':').map(Number); return `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')} ${h < 12 ? 'a.m.' : 'p.m.'}`; };
+  for (let m = 360; m <= 690; m += 15) {
+    const v = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    $('remAt').append(new Option(nice(v), v, v === '09:00', v === '09:00'));
+  }
+  const remSay = t => { $('remMsg').textContent = t || ''; $('remMsg').hidden = !t; };
+  let remSub = null;
+  const remCal = () => { $('remCal').href = `calendar/${$('remAt').value.replace(':', '')}.ics`; };
+  $('remAt').onchange = remCal;
+  function remShow(at) {
+    if (at) $('remAt').value = at;
+    remCal();
+    $('remOff').hidden = !at;
+    $('remOn').hidden = !canPush && !(ios && !installed);
+    $('remOn').textContent = at ? 'Save new time' : 'Send me a phone notification';
+    $('remCal').hidden = !!at || !!installed;
+    $('remText').textContent = at
+      ? `Your notification is on for ${nice(at)} each day there's a minyan. You won't get it if you've already signed up on this phone.`
+      : "Pick a time and how you'd like to be reminded, Monday through Thursday. Each reminder brings you back here to sign up.";
+  }
+  async function remStart() {
+    remShow(null);
+    if (!canPush || (ios && !installed)) return;
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      remSub = await reg.pushManager.getSubscription();
+      if (remSub) remShow(await rpc('minyan_reminder', { p_endpoint: remSub.endpoint }, true));
+    } catch {}
+  }
+  $('remOn').onclick = async () => {
+    remSay('');
+    if (ios && !installed) { $('remSteps').hidden = false; return; }
+    $('remOn').disabled = true;
+    try {
+      if (await Notification.requestPermission() !== 'granted') {
+        remSay("Notifications are blocked for this page. Allow them in your phone's settings, then try again.");
+      } else {
+        await navigator.serviceWorker.register('sw.js');
+        const reg = await navigator.serviceWorker.ready;
+        const raw = Uint8Array.from(atob(PUSH_KEY.replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0));
+        remSub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+        const k = remSub.toJSON().keys, at = $('remAt').value;
+        await rpc('minyan_remind', { p_endpoint: remSub.endpoint, p_p256dh: k.p256dh, p_auth: k.auth, p_at: at });
+        remShow(at);
+        fetch('https://nktcagxllusndvldkdxn.supabase.co/functions/v1/minyan-push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'welcome', endpoint: remSub.endpoint }) }).catch(() => {});
+      }
+    } catch { remSay("The reminder didn't turn on. Check your connection and try again."); }
+    $('remOn').disabled = false;
+  };
+  $('remOff').onclick = async () => {
+    remSay('');
+    try {
+      await rpc('minyan_unremind', { p_endpoint: remSub.endpoint }, true);
+      await remSub.unsubscribe(); remSub = null; remShow(null);
+    } catch { remSay("The reminder didn't turn off. Check your connection and try again."); }
+  };
+  remStart();
 
   refresh();
   setInterval(() => { if (!document.hidden) refresh(); }, 10000);

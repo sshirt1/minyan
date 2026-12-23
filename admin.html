@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage minyan days</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#16357a;--thread:#d5dcea;--ink:#17213a;--soft:#53607c;--red:#a32626}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:#fff;font:400 1.125rem/1.45 Assistant,system-ui,sans-serif}
+main{max-width:30rem;margin:0 auto;padding:1.25rem 1.25rem 3rem}
+h1{font:700 2.1rem/1.1 "Frank Ruhl Libre",Georgia,serif;margin:.6rem 0 .4rem}
+h2{font-size:1.125rem;margin:1.6rem 0 .2rem}p{margin:0}
+a{color:var(--blue)}
+label{display:block;font-weight:600;margin:1.2rem 0 .3rem}
+input{width:100%;font:inherit;font-size:1.25rem;padding:.75rem .9rem;border:2px solid var(--soft);border-radius:.4rem}
+button{font:600 1.05rem/1.2 Assistant,system-ui,sans-serif;min-height:3rem;padding:.5rem 1rem;border-radius:.4rem;border:2px solid var(--blue);background:#fff;color:var(--blue);cursor:pointer}
+button:disabled{opacity:.55}:focus-visible{outline:3px solid #e0a100;outline-offset:2px}
+.go{width:100%;background:var(--blue);color:#fff;margin-top:.9rem}
+.more{width:100%;margin-top:1.4rem}
+.day{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.5rem 0;border-bottom:1px solid var(--thread)}
+.day small{display:block;color:var(--soft);font-size:1rem}
+.day.off b{color:var(--red);text-decoration:line-through}
+.day button{white-space:nowrap;min-width:7rem}
+.msg{color:var(--red);font-weight:600;margin-top:.8rem}
+</style>
+</head>
+<body><main>
+<a href="./">Back to sign-up</a>
+<h1>Manage minyan days</h1>
+<p id="intro">Loading…</p>
+<form id="login" hidden>
+  <input type="text" name="username" autocomplete="username" value="minyan" hidden>
+  <label for="code">Passcode</label>
+  <input id="code" type="password" autocomplete="current-password">
+  <div id="againBox" hidden><label for="again">Type it again</label><input id="again" type="password" autocomplete="new-password"></div>
+  <button class="go" id="go"></button>
+</form>
+<p class="msg" id="msg" role="alert" hidden></p>
+<div id="days"></div>
+<button class="more" id="more" hidden>Show later dates</button>
+</main>
+<script>
+(() => {
+  const URL_ = 'https://nktcagxllusndvldkdxn.supabase.co/rest/v1/rpc/minyan_admin';
+  const KEY = 'sb_publishable_XGa9-FO-Ch7ZgxnfE4bEhQ_QFHvUxH1';
+  const $ = id => document.getElementById(id);
+  let code = null, setup = false, data = null, weeks = 4, busy = false;
+  const say = t => { $('msg').textContent = t || ''; $('msg').hidden = !t; };
+  async function call(body) {
+    const r = await fetch(URL_, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }
+  const date = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  function gate(s) {
+    setup = s === 'setup'; $('login').hidden = false; $('againBox').hidden = !setup;
+    $('code').autocomplete = setup ? 'new-password' : 'current-password';
+    $('intro').textContent = setup ? 'Choose a passcode, at least 6 characters. Share it only with people who should be able to skip days.' : 'Enter the organizer passcode.';
+    $('go').textContent = setup ? 'Set passcode' : 'Open';
+  }
+  function draw() {
+    $('login').hidden = true;
+    $('intro').textContent = 'Every Monday through Thursday is on unless you skip it. Changes show on the sign-up page right away.';
+    const end = date(data.today); end.setDate(end.getDate() + weeks * 7);
+    let month = ''; const out = [];
+    for (const d of data.days) {
+      const dt = date(d.day); if (dt > end) continue;
+      const m = dt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      if (m !== month) { month = m; const h = document.createElement('h2'); h.textContent = m; out.push(h); }
+      const row = document.createElement('div'); row.className = 'day' + (d.off ? ' off' : '');
+      const t = document.createElement('div'), b = document.createElement('b'); b.textContent = dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }); t.append(b);
+      const note = [d.day === data.today ? 'Today' : '', d.label || '', d.off ? 'No minyan' : ''].filter(Boolean).join(', ');
+      if (note) { const s = document.createElement('small'); s.textContent = note; t.append(s); }
+      const btn = document.createElement('button'); btn.type = 'button'; btn.disabled = busy;
+      btn.textContent = d.off ? 'Turn back on' : 'Skip'; btn.setAttribute('aria-label', `${btn.textContent} ${b.textContent}`);
+      btn.onclick = () => run({ p_code: code, p_action: d.off ? 'open' : 'skip', p_day: d.day });
+      row.append(t, btn); out.push(row);
+    }
+    $('days').replaceChildren(...out); $('more').hidden = weeks >= 26;
+  }
+  async function run(body) {
+    if (busy) return; busy = true; $('go').disabled = true; say(''); if (data) draw();
+    try {
+      const r = await call(body);
+      if (r.status === 'ok') { code = body.p_code; data = r; }
+      else if (r.status === 'wrong') say('That passcode is not right.');
+      else if (r.status === 'locked') say('Too many wrong tries. Try again in 15 minutes.');
+      else if (r.status === 'short') say('Use at least 6 characters.');
+      else gate(r.status);
+    } catch { say("That didn't go through. Check your connection and try again."); }
+    busy = false; $('go').disabled = false; if (data) draw();
+  }
+  $('login').onsubmit = e => {
+    e.preventDefault(); const c = $('code').value;
+    if (setup && c.length < 6) return say('Use at least 6 characters.');
+    if (setup && c !== $('again').value) return say("The two passcodes don't match.");
+    if (!c) return say('Enter the passcode.');
+    run({ p_code: c, p_action: setup ? 'setup' : 'list' });
+  };
+  $('more').onclick = () => { weeks += 8; draw(); };
+  call({}).then(r => gate(r.status)).catch(() => { $('intro').textContent = "Can't load this page. Check your connection and refresh."; });
+})();
+</script>
+</body></html>
