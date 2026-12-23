@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today's minyan</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#16357a">
+<meta property="og:title" content="Can you make today's minyan?">
+<meta property="og:description" content="Tap to confirm. We need 10 by 11:30 a.m.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2316357a'/%3E%3Cpath d='M8 6v20M14 6v20M18 6v20M24 6v20' stroke='%23fff' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#16357a;--thread:#d5dcea;--ink:#17213a;--soft:#53607c;--wool:#fff;--wash:#eef2fa;--red:#a32626}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--wool);color:var(--ink);font:400 1.125rem/1.45 Assistant,system-ui,sans-serif}
+main{max-width:30rem;margin:0 auto;padding:1.25rem 1.25rem 3rem}
+h1,h2,p,ul{margin:0}
+.date{color:var(--soft)}
+h1{font:700 2.6rem/1.08 "Frank Ruhl Libre",Georgia,serif;margin-top:.3rem;text-wrap:balance}
+.sub{font-size:1.25rem;margin-top:.4rem}
+/* Ten tallit stripes, one per person */
+.stripes{display:flex;gap:.45rem;height:6rem;margin:1.25rem 0 1.5rem}
+.stripes i{flex:1;background:var(--thread);position:relative;overflow:hidden}
+.stripes i:nth-child(3n+2){flex:1.7}
+.stripes i::after{content:"";position:absolute;inset:0;background:var(--blue);transform:scaleY(0);transform-origin:top;transition:transform .45s ease-out}
+.stripes i.on::after{transform:none}
+.off .stripes i::after{background:var(--soft)}
+label{display:block;font-weight:600;margin-bottom:.3rem}
+input{width:100%;font:inherit;font-size:1.25rem;padding:.75rem .9rem;border:2px solid var(--soft);border-radius:.4rem;color:inherit;background:#fff;margin-bottom:.9rem}
+button,.share{font:600 1.125rem/1.2 Assistant,system-ui,sans-serif;cursor:pointer;border-radius:.4rem;min-height:3rem;padding:.7rem 1rem}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #e0a100;outline-offset:2px}
+.primary{display:block;width:100%;background:var(--blue);color:#fff;border:2px solid var(--blue);font-size:1.5rem;font-weight:700;min-height:4.25rem}
+.second{display:block;width:100%;background:#fff;color:var(--blue);border:2px solid var(--blue);margin-top:.7rem}
+.link{background:none;border:0;padding:.5rem 0;color:var(--blue);text-decoration:underline;text-underline-offset:.2em}
+.mine{background:var(--wash);padding:1.1rem;border-radius:.4rem}
+.mine h2{font:700 1.5rem/1.2 "Frank Ruhl Libre",Georgia,serif}
+.party{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.9rem 0}
+.step{display:flex;align-items:center;gap:.5rem}
+.step button{width:3rem;padding:0;font-size:1.5rem;background:#fff;color:var(--blue);border:2px solid var(--blue)}
+.step output{min-width:2rem;text-align:center;font-weight:700;font-size:1.4rem}
+.leave{width:100%;background:#fff;color:var(--red);border:2px solid var(--red)}
+.msg{color:var(--red);font-weight:600;margin-top:.8rem}
+.list{margin-top:2rem}
+.list h2{font-size:1.125rem;font-weight:700}
+.list ul{list-style:none;padding:0;margin-top:.3rem}
+.list li{padding:.55rem 0;border-bottom:1px solid var(--thread);display:flex;justify-content:space-between;gap:1rem;overflow-wrap:anywhere}
+.list li.me{font-weight:700}
+.list li span{color:var(--soft);font-weight:400;white-space:nowrap}
+.share{display:block;text-align:center;margin-top:1.75rem;background:#fff;color:var(--ink);border:2px solid var(--thread);text-decoration:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+  <p class="date" id="date">&nbsp;</p>
+  <div aria-live="polite">
+    <h1 id="head">Loading…</h1>
+    <p class="sub" id="sub"></p>
+  </div>
+  <div class="stripes" id="stripes" aria-hidden="true"></div>
+
+  <form id="ask" hidden>
+    <div id="nameBox">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="40" autocomplete="name" autocapitalize="words" enterkeyhint="done">
+    </div>
+    <button class="primary" id="one" type="submit">I'm coming</button>
+    <button class="second" id="two" type="button">Two of us are coming</button>
+    <button class="link" id="notMe" type="button" hidden></button>
+  </form>
+
+  <section class="mine" id="taken" hidden>
+    <h2 id="takenHead"></h2>
+    <button class="second" id="claim" type="button">Yes, that's me</button>
+    <button class="second" id="other" type="button">No, I'll add my last name</button>
+  </section>
+
+  <section class="mine" id="mine" hidden>
+    <h2 id="mineHead"></h2>
+    <div class="party" id="partyRow">
+      <span id="partyLabel">People coming, including you</span>
+      <div class="step">
+        <button id="less" type="button" aria-label="One fewer person">−</button>
+        <output id="party" aria-labelledby="partyLabel">1</output>
+        <button id="more" type="button" aria-label="One more person">+</button>
+      </div>
+    </div>
+    <button class="leave" id="leave" type="button">I can't come anymore</button>
+  </section>
+
+  <p class="msg" id="msg" role="alert" hidden></p>
+
+  <section class="list" id="list" hidden>
+    <h2>Coming today</h2>
+    <ul id="people"></ul>
+  </section>
+
+  <a class="share" id="share" target="_blank" rel="noopener" hidden>Send update to WhatsApp</a>
+</main>
+<script>
+(() => {
+  const API = 'https://nktcagxllusndvldkdxn.supabase.co/rest/v1/rpc/';
+  const KEY = 'sb_publishable_XGa9-FO-Ch7ZgxnfE4bEhQ_QFHvUxH1';
+  const NEED = 10;
+  const $ = id => document.getElementById(id);
+  const mem = {};
+  const store = {
+    get(k) { try { return localStorage.getItem(k) || mem[k] || ''; } catch { return mem[k] || ''; } },
+    set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch {} }
+  };
+  let device = store.get('minyan-device');
+  if (!device) { device = crypto.randomUUID(); store.set('minyan-device', device); }
+
+  let state = null, busy = false, seq = 0, pending = null, editName = false;
+  $('stripes').innerHTML = '<i></i>'.repeat(NEED);
+
+  async function rpc(fn, body) {
+    const r = await fetch(API + fn, {
+      method: 'POST',
+      headers: { apikey: KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_device: device, ...body }),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined
+    });
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }
+  function say(t) { $('msg').textContent = t || ''; $('msg').hidden = !t; }
+
+  function render() {
+    const s = state; if (!s) return;
+    const me = s.people.find(p => p.mine);
+    const left = NEED - s.total, off = s.closed && !s.was_on;
+    const [y, m, d] = s.day.split('-').map(Number);
+    $('date').textContent = new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    $('app').classList.toggle('off', off);
+
+    let head, sub;
+    if (off) {
+      head = 'No minyan today';
+      sub = `${s.total} confirmed by 11:30 a.m. Sign-up for tomorrow opens at midnight.`;
+    } else if (s.closed && left > 0) {
+      head = `We're down to ${s.total}`;
+      sub = `The minyan was on at 11:30, but someone had to cancel. ${left} more needed.`;
+    } else if (left <= 0) {
+      head = 'We have a minyan!';
+      sub = `${s.total} confirmed.`;
+    } else {
+      head = `${s.total} confirmed`;
+      sub = `${left} more needed by 11:30 a.m.`;
+    }
+    if ($('head').textContent !== head) $('head').textContent = head;
+    if ($('sub').textContent !== sub) $('sub').textContent = sub;
+    [...$('stripes').children].forEach((el, i) => el.classList.toggle('on', i < s.total));
+
+    const saved = store.get('minyan-name');
+    const showName = !saved || editName;
+    $('taken').hidden = !pending;
+    $('mine').hidden = !me || !!pending;
+    $('ask').hidden = !!me || !!pending || off;
+    $('nameBox').hidden = !showName;
+    $('notMe').hidden = showName;
+    $('notMe').textContent = `Not ${saved}? Change name`;
+    if (pending) $('takenHead').textContent = `${pending.name} is already on the list. Is that you?`;
+    if (me) {
+      $('mineHead').textContent = off ? `${me.name}, you had signed up` : `You're on the list, ${me.name}`;
+      $('party').textContent = me.party;
+      $('partyRow').hidden = off;
+      $('leave').hidden = off;
+    }
+    $('less').disabled = busy || !me || me.party <= 1;
+    $('more').disabled = busy || !me || me.party >= 9;
+    for (const id of ['one', 'two', 'leave', 'claim', 'other']) $(id).disabled = busy;
+
+    $('list').hidden = !s.people.length;
+    $('people').replaceChildren(...s.people.map(p => {
+      const li = document.createElement('li');
+      li.textContent = p.name;
+      if (p.mine) li.className = 'me';
+      if (p.party > 1) { const x = document.createElement('span'); x.textContent = `${p.party} people`; li.append(x); }
+      return li;
+    }));
+
+    const url = location.origin + location.pathname;
+    const text = off ? 'No minyan today.'
+      : left <= 0 ? `We have a minyan today! ${s.total} confirmed.`
+      : `${s.total} confirmed for today's minyan. ${left} more needed${s.closed ? '' : ' by 11:30 a.m.'} Tap to confirm: ${url}`;
+    $('share').href = 'https://wa.me/?text=' + encodeURIComponent(text.replace('needed Tap', 'needed. Tap'));
+    $('share').hidden = false;
+  }
+
+  async function refresh() {
+    if (busy) return;
+    const n = ++seq;
+    try {
+      const s = await rpc('minyan_today', {});
+      if (n !== seq) return;
+      if (state && state.day !== s.day) { pending = null; say(''); }
+      if (!state) say('');
+      state = s; render();
+    } catch {
+      if (!state && n === seq) { $('head').textContent = "Can't load the list"; $('sub').textContent = 'Check your connection. This page keeps trying by itself.'; }
+    }
+  }
+  async function act(fn, body) {
+    if (busy) return null;
+    busy = true; seq++; say(''); render();
+    let s = null;
+    try { s = await rpc(fn, body); state = s; }
+    catch { say("That didn't save. Check your connection and tap again."); }
+    busy = false; render();
+    return s;
+  }
+  async function join(name, party, claim = false) {
+    const s = await act('minyan_join', { p_name: name, p_party: party, p_claim: claim });
+    if (!s) return;
+    pending = null;
+    if (s.status === 'name_taken') pending = { name, party };
+    else if (s.status === 'closed') say('Sign-up closed at 11:30 a.m.');
+    else { store.set('minyan-name', name); editName = false; }
+    render();
+  }
+  function submit(party) {
+    const name = ($('nameBox').hidden ? store.get('minyan-name') : $('name').value).replace(/\s+/g, ' ').trim();
+    if (!name) { say('Enter your name first.'); $('name').focus(); return; }
+    join(name, party);
+  }
+  $('ask').addEventListener('submit', e => { e.preventDefault(); submit(1); });
+  $('two').onclick = () => submit(2);
+  const askName = v => { editName = true; render(); $('name').value = v; $('name').focus(); };
+  $('notMe').onclick = () => askName('');
+  $('claim').onclick = () => join(pending.name, pending.party, true);
+  $('other').onclick = () => { const n = pending.name; pending = null; askName(n + ' '); };
+  $('leave').onclick = () => act('minyan_leave', {});
+  const mine = () => state.people.find(p => p.mine);
+  $('less').onclick = () => { const m = mine(); if (m) join(m.name, m.party - 1); };
+  $('more').onclick = () => { const m = mine(); if (m) join(m.name, m.party + 1); };
+
+  refresh();
+  setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  addEventListener('online', refresh);
+})();
+</script>
+</body>
+</html>
